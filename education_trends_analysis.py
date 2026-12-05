@@ -1,10 +1,10 @@
 import os
+
+import matplotlib.pyplot as ply
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as ply
-import matplotlib.gridspec as gridspec
+from matplotlib import gridspec
 from matplotlib.ticker import MultipleLocator
-
 
 os.makedirs("outputs", exist_ok=True)
 

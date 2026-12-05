@@ -57,7 +57,8 @@ def main():
     records.sort(key=lambda r: (r["indicator"], r["country_code"], r["year"]))
     OUT.parent.mkdir(exist_ok=True)
     with OUT.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["country_code", "country", "indicator", "year", "value"])
+        writer = csv.DictWriter(f, fieldnames=["country_code", "country", "indicator", "year", "value"],
+                                lineterminator="\n")
         writer.writeheader()
         writer.writerows(records)
     print(f"Saved {len(records)} rows to {OUT}")

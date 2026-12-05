@@ -1,288 +1,317 @@
-import os
+"""Nepal education and literacy trends, 1981-2024, from World Bank indicators.
 
-import matplotlib.pyplot as ply
-import numpy as np
+Reads data/nepal_education_wb.csv (made by fetch_data.py), prints the key
+numbers and saves five charts to outputs/.
+
+    python education_trends_analysis.py
+"""
+
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
 import pandas as pd
-from matplotlib import gridspec
-from matplotlib.ticker import MultipleLocator
 
-os.makedirs("outputs", exist_ok=True)
+ROOT = Path(__file__).resolve().parent
+DATA_PATH = ROOT / "data" / "nepal_education_wb.csv"
+OUT_DIR = ROOT / "outputs"
 
+FIRST_YEAR = 1980  # the series before this are a single 1970 value
 
-C = {
-    "male":    "#2563EB",
-    "female":  "#DB2777",
-    "primary": "#16A34A",
-    "second":  "#CA8A04",
-    "parity":  "#7C3AED",
-    "nepal":   "#DC2626",
-    "india":   "#F97316",
-    "bangla":  "#10B981",
-    "sri":     "#6366F1",
-    "bg":      "#0F172A",
-    "card":    "#1E293B",
-    "text":    "#F1F5F9",
-    "muted":   "#94A3B8",
-    "grid":    "#334155",
+LIT_MALE = "SE.ADT.LITR.MA.ZS"
+LIT_FEMALE = "SE.ADT.LITR.FE.ZS"
+PRIMARY_GROSS = "SE.PRM.ENRR"
+PRIMARY_NET = "SE.PRM.NENR"
+SECONDARY_GROSS = "SE.SEC.ENRR"
+GPI = "SE.ENR.PRSC.FM.ZS"
+
+COLORS = {
+    "male": "#257de0",
+    "female": "#f47230",
+    "primary": "#00b894",
+    "secondary": "#6a4ce2",
+    "ink": "#1f2328",
+    "muted": "#5b6470",
+    "context": "#b4bcc6",
+    "grid": "#e6e9ed",
 }
 
-
-DATA_PATH = "data/nepal_education_wb.csv"
-
-if os.path.exists(DATA_PATH):
-    raw = pd.read_csv(DATA_PATH, skiprows=4)
-    # World Bank format: rows = indicators, columns = years
-    def get_series(indicator_code):
-        row = raw[raw["Indicator Code"] == indicator_code]
-        if row.empty:
-            return None
-        years = [str(y) for y in range(1980, 2024)]
-        vals  = row[years].values.flatten().astype(float)
-        return pd.Series(vals, index=range(1980, 2024))
-
-    lit_male   = get_series("SE.ADT.LITR.MA.ZS")
-    lit_female = get_series("SE.ADT.LITR.FE.ZS")
-    enr_prim   = get_series("SE.PRM.ENRR")
-    enr_sec    = get_series("SE.SEC.ENRR")
-    parity     = get_series("SE.ENR.PRSC.FM.ZS")
-else:
-  
-    years = np.arange(1980, 2024)
-
-    lit_male   = pd.Series(
-        np.interp(years, [1980,1985,1990,1995,2000,2005,2010,2015,2018,2021,2023],
-                         [29,  35,  40,  50,  60,  68,  75,  80,  83,  87,  89]),
-        index=years)
-
-    lit_female = pd.Series(
-        np.interp(years, [1980,1985,1990,1995,2000,2005,2010,2015,2018,2021,2023],
-                         [8,   11,  14,  21,  34,  45,  57,  65,  69,  75,  78]),
-        index=years)
-
-    enr_prim   = pd.Series(
-        np.interp(years, [1980,1990,2000,2005,2010,2015,2020,2023],
-                         [62,  71,  82,  88,  93,  96,  95,  94]),
-        index=years)
-
-    enr_sec    = pd.Series(
-        np.interp(years, [1980,1990,2000,2005,2010,2015,2020,2023],
-                         [20,  28,  38,  47,  58,  70,  78,  82]),
-        index=years)
-
-    parity     = pd.Series(
-        np.interp(years, [1980,1990,2000,2005,2010,2015,2020,2023],
-                         [0.38,0.48,0.66,0.78,0.88,0.95,1.01,1.03]),
-        index=years)
+ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth"}
 
 
-sa_countries  = ["Nepal", "India", "Bangladesh", "Sri Lanka", "Pakistan", "Bhutan"]
-sa_lit_male   = [89,      84,      80,           97,          74,         80     ]
-sa_lit_female = [78,      74,      75,           95,          52,         68     ]
+def lowest(rank):
+    return "the lowest" if rank == 1 else f"the {ORDINALS[rank]}-lowest"
+
+SOURCE_NOTE = "Source: World Bank, World Development Indicators (UNESCO Institute for Statistics data)"
 
 
-def plot_literacy():
-    fig, ax = ply.subplots(figsize=(11, 6), facecolor=C["bg"])
-    ax.set_facecolor(C["card"])
+# ── Data ──────────────────────────────────────────────────────────────────────
 
-    ax.plot(lit_male.index,   lit_male.values,   color=C["male"],
-            lw=2.5, label="Male literacy")
-    ax.plot(lit_female.index, lit_female.values, color=C["female"],
-            lw=2.5, label="Female literacy")
-
-    ax.fill_between(lit_male.index, lit_female.values, lit_male.values,
-                    alpha=0.12, color=C["male"])
+def load_data(path=DATA_PATH):
+    df = pd.read_csv(path)
+    return df[df["year"] >= FIRST_YEAR].copy()
 
 
-    gap = lit_male.iloc[-1] - lit_female.iloc[-1]
-    ax.annotate(f"Gap: {gap:.0f} pp",
-                xy=(2023, (lit_male.iloc[-1]+lit_female.iloc[-1])/2),
-                fontsize=10, color=C["muted"],
-                ha="right", va="center")
+def series(df, indicator, country="NPL"):
+    """One indicator for one country as a Series indexed by year (only years with data)."""
+    rows = df[(df["indicator"] == indicator) & (df["country_code"] == country)]
+    return rows.set_index("year")["value"].sort_index()
 
-    ax.set_title("Nepal Adult Literacy Rate (1980–2023)", color=C["text"],
-                 fontsize=15, fontweight="bold", pad=14)
-    ax.set_xlabel("Year",            color=C["muted"], fontsize=11)
-    ax.set_ylabel("Literacy Rate (%)", color=C["muted"], fontsize=11)
-    ax.tick_params(colors=C["muted"])
-    ax.yaxis.set_minor_locator(MultipleLocator(5))
-    ax.grid(color=C["grid"], lw=0.5, alpha=0.6)
-    ax.set_xlim(1980, 2023)
+
+def latest_by_country(df, indicator):
+    """Most recent value per country, with the year it is from."""
+    rows = df[df["indicator"] == indicator].sort_values("year")
+    return rows.groupby("country").tail(1).set_index("country")[["year", "value"]]
+
+
+def south_asia_literacy(df):
+    male = latest_by_country(df, LIT_MALE).rename(columns={"value": "male", "year": "year_male"})
+    female = latest_by_country(df, LIT_FEMALE).rename(columns={"value": "female", "year": "year"})
+    table = female.join(male)
+    table["gap"] = table["male"] - table["female"]
+    return table.sort_values("female")
+
+
+def summarise(df):
+    """The headline numbers, all computed from the data."""
+    male, female = series(df, LIT_MALE), series(df, LIT_FEMALE)
+    gap = male - female
+    gpi = series(df, GPI)
+    secondary = series(df, SECONDARY_GROSS)
+    primary = series(df, PRIMARY_GROSS)
+    first_parity_year = int(gpi[gpi >= 1].index.min())
+    sa = south_asia_literacy(df)
+    nepal_rank_from_bottom = list(sa.index).index("Nepal") + 1
+
+    return {
+        "lit_first_year": int(female.index.min()),
+        "lit_last_year": int(female.index.max()),
+        "female_first": female.iloc[0],
+        "female_last": female.iloc[-1],
+        "male_first": male.iloc[0],
+        "male_last": male.iloc[-1],
+        "gap_first": gap.iloc[0],
+        "gap_last": gap.iloc[-1],
+        "gap_max": gap.max(),
+        "gap_max_year": int(gap.idxmax()),
+        "gpi_first": gpi.iloc[0],
+        "gpi_first_year": int(gpi.index.min()),
+        "gpi_parity_year": first_parity_year,
+        "gpi_peak": gpi.max(),
+        "gpi_peak_year": int(gpi.idxmax()),
+        "gpi_last": gpi.iloc[-1],
+        "gpi_last_year": int(gpi.index.max()),
+        "secondary_first": secondary.iloc[0],
+        "secondary_first_year": int(secondary.index.min()),
+        "secondary_last": secondary.iloc[-1],
+        "secondary_last_year": int(secondary.index.max()),
+        "primary_over_100_since": int(primary[primary > 100].index.min()),
+        "sa_countries": len(sa),
+        "nepal_female_rank_from_bottom": nepal_rank_from_bottom,
+    }
+
+
+# ── Chart helpers ─────────────────────────────────────────────────────────────
+
+def style_axes(ax):
+    ax.set_facecolor("white")
+    for side in ["top", "right"]:
+        ax.spines[side].set_visible(False)
+    for side in ["left", "bottom"]:
+        ax.spines[side].set_color(COLORS["context"])
+    ax.tick_params(colors=COLORS["muted"], labelsize=9)
+    ax.grid(color=COLORS["grid"], linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def end_label(ax, s, text, color, dy=0.0):
+    ax.annotate(text, xy=(s.index[-1], s.iloc[-1]), xytext=(6, dy), textcoords="offset points",
+                va="center", fontsize=9, color=COLORS["ink"], fontweight="bold")
+    ax.plot(s.index[-1], s.iloc[-1], "o", color=color, markersize=6,
+            markeredgecolor="white", markeredgewidth=1.5, zorder=4)
+
+
+# ── Panels (each draws on a given axes, so the dashboard reuses them) ─────────
+
+def draw_literacy(ax, df):
+    male, female = series(df, LIT_MALE), series(df, LIT_FEMALE)
+    ax.fill_between(male.index, female.values, male.values, color=COLORS["context"], alpha=0.25, lw=0)
+    for s, key in [(male, "male"), (female, "female")]:
+        ax.plot(s.index, s.values, color=COLORS[key], lw=2, marker="o", markersize=4.5,
+                markeredgecolor="white", markeredgewidth=1)
+    end_label(ax, male, f"Men {male.iloc[-1]:.0f}%", COLORS["male"])
+    end_label(ax, female, f"Women {female.iloc[-1]:.0f}%", COLORS["female"])
+    gap = male - female
+    year = int(gap.idxmax())
+    ax.annotate(f"gap {gap.max():.0f} pts\nin {year}", xy=(year, (male[year] + female[year]) / 2),
+                ha="center", va="center", fontsize=8.5, color=COLORS["muted"])
     ax.set_ylim(0, 100)
-    ax.legend(facecolor=C["card"], labelcolor=C["text"], fontsize=10)
-    for sp in ax.spines.values():
-        sp.set_color(C["grid"])
+    ax.set_xlim(FIRST_YEAR, 2026)
+    ax.set_ylabel("Adults (15+) who can read and write, %", color=COLORS["muted"], fontsize=9)
 
-    fig.tight_layout()
-    fig.savefig("outputs/literacy_trends.png", dpi=150, bbox_inches="tight")
-    ply.close(fig)
-    print("✔  saved outputs/literacy_trends.png")
 
-def plot_enrollment():
-    fig, ax = ply.subplots(figsize=(11, 6), facecolor=C["bg"])
-    ax.set_facecolor(C["card"])
+def draw_enrollment(ax, df):
+    lines = [
+        (series(df, PRIMARY_GROSS), COLORS["primary"], "-", "Primary (gross)"),
+        (series(df, PRIMARY_NET), COLORS["primary"], "--", "Primary (net)"),
+        (series(df, SECONDARY_GROSS), COLORS["secondary"], "-", "Secondary (gross)"),
+    ]
+    ax.axhline(100, color=COLORS["context"], lw=1, ls=":")
+    offsets = {"Primary (gross)": 0, "Primary (net)": 10, "Secondary (gross)": -4}
+    for s, color, ls, label in lines:
+        marker = "o" if ls == "--" else None  # net enrolment has gaps, so show the observed years
+        ax.plot(s.index, s.values, color=color, lw=2, ls=ls, marker=marker, markersize=3.5)
+        end_label(ax, s, f"{label} {s.iloc[-1]:.0f}%", color, dy=offsets[label])
+    ax.set_ylim(0, 160)
+    ax.set_xlim(FIRST_YEAR, 2026)
+    ax.set_ylabel("Enrolment, % of official school-age population", color=COLORS["muted"], fontsize=9)
 
-    ax.plot(enr_prim.index, enr_prim.values, color=C["primary"],
-            lw=2.5, label="Primary (net %)")
-    ax.plot(enr_sec.index,  enr_sec.values,  color=C["second"],
-            lw=2.5, linestyle="--", label="Secondary (net %)")
 
-    ax.axhline(100, color=C["muted"], lw=0.8, linestyle=":")
-    ax.annotate("100% benchmark", xy=(1982, 101), color=C["muted"], fontsize=9)
-
-    ax.set_title("Nepal School Enrollment Rates (1980–2023)", color=C["text"],
-                 fontsize=15, fontweight="bold", pad=14)
-    ax.set_xlabel("Year",                color=C["muted"], fontsize=11)
-    ax.set_ylabel("Net Enrollment Rate (%)", color=C["muted"], fontsize=11)
-    ax.tick_params(colors=C["muted"])
-    ax.grid(color=C["grid"], lw=0.5, alpha=0.6)
-    ax.set_xlim(1980, 2023)
-    ax.set_ylim(0, 110)
-    ax.legend(facecolor=C["card"], labelcolor=C["text"], fontsize=10)
-    for sp in ax.spines.values():
-        sp.set_color(C["grid"])
-
-    fig.tight_layout()
-    fig.savefig("outputs/enrollment_trends.png", dpi=150, bbox_inches="tight")
-    ply.close(fig)
-    print(" saved outputs/enrollment_trends.png")
-
-def plot_parity():
-    fig, ax = ply.subplots(figsize=(11, 6), facecolor=C["bg"])
-    ax.set_facecolor(C["card"])
-
-    ax.plot(parity.index, parity.values, color=C["parity"], lw=2.5)
-    ax.fill_between(parity.index, parity.values, 1.0,
-                    where=(parity.values < 1.0), alpha=0.2,
-                    color=C["female"], label="Girls behind")
-    ax.fill_between(parity.index, parity.values, 1.0,
-                    where=(parity.values >= 1.0), alpha=0.2,
-                    color=C["primary"], label="Girls ahead")
-
-    ax.axhline(1.0, color=C["text"], lw=1.2, linestyle="--",
-               label="Parity (GPI = 1.0)")
-
-    ax.set_title("Gender Parity Index — Nepal School Enrollment (1980–2023)",
-                 color=C["text"], fontsize=15, fontweight="bold", pad=14)
-    ax.set_xlabel("Year", color=C["muted"], fontsize=11)
-    ax.set_ylabel("GPI  (female/male enrollment)", color=C["muted"], fontsize=11)
-    ax.tick_params(colors=C["muted"])
-    ax.grid(color=C["grid"], lw=0.5, alpha=0.6)
-    ax.set_xlim(1980, 2023)
+def draw_gpi(ax, df):
+    gpi = series(df, GPI)
+    ax.axhline(1, color=COLORS["context"], lw=1.2, ls="--")
+    ax.text(FIRST_YEAR + 1, 1.015, "parity (1.0)", color=COLORS["muted"], fontsize=8.5, va="bottom")
+    ax.plot(gpi.index, gpi.values, color=COLORS["female"], lw=2)
+    peak_year = int(gpi.idxmax())
+    ax.annotate(f"peak {gpi.max():.2f} ({peak_year})", xy=(peak_year, gpi.max()), xytext=(0, 10),
+                textcoords="offset points", ha="center", fontsize=8.5, color=COLORS["ink"])
+    end_label(ax, gpi, f"{gpi.iloc[-1]:.2f}", COLORS["female"])
     ax.set_ylim(0.2, 1.2)
-    ax.legend(facecolor=C["card"], labelcolor=C["text"], fontsize=10)
-    for sp in ax.spines.values():
-        sp.set_color(C["grid"])
-
-    fig.tight_layout()
-    fig.savefig("outputs/gender_parity.png", dpi=150, bbox_inches="tight")
-    ply.close(fig)
-    print("✔  saved outputs/gender_parity.png")
+    ax.set_xlim(FIRST_YEAR, 2026)
+    ax.set_ylabel("Girls enrolled per boy (GPI)", color=COLORS["muted"], fontsize=9)
 
 
-def plot_south_asia():
-    fig, ax = ply.subplots(figsize=(12, 6), facecolor=C["bg"])
-    ax.set_facecolor(C["card"])
-
-    x      = np.arange(len(sa_countries))
-    width  = 0.35
-    bars_m = ax.bar(x - width/2, sa_lit_male,   width, label="Male",
-                    color=C["male"], alpha=0.85)
-    bars_f = ax.bar(x + width/2, sa_lit_female, width, label="Female",
-                    color=C["female"], alpha=0.85)
-
-
-    bars_m[0].set_edgecolor("white"); bars_m[0].set_linewidth(1.8)
-    bars_f[0].set_edgecolor("white"); bars_f[0].set_linewidth(1.8)
-
-    for bar in list(bars_m) + list(bars_f):
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.8,
-                f"{bar.get_height():.0f}", ha="center", va="bottom",
-                color=C["text"], fontsize=9)
-
-    ax.set_title("South Asia — Adult Literacy Rate by Gender (~2023)",
-                 color=C["text"], fontsize=15, fontweight="bold", pad=14)
-    ax.set_ylabel("Literacy Rate (%)", color=C["muted"], fontsize=11)
-    ax.set_xticks(x)
-    ax.set_xticklabels(sa_countries, color=C["text"], fontsize=11)
-    ax.tick_params(axis="y", colors=C["muted"])
-    ax.set_ylim(0, 110)
-    ax.grid(axis="y", color=C["grid"], lw=0.5, alpha=0.6)
-    ax.legend(facecolor=C["card"], labelcolor=C["text"], fontsize=10)
-    for sp in ax.spines.values():
-        sp.set_color(C["grid"])
-
-    fig.tight_layout()
-    fig.savefig("outputs/south_asia_comparison.png", dpi=150, bbox_inches="tight")
-    ply.close(fig)
-    print(" saved outputs/south_asia_comparison.png")
-
-def plot_dashboard():
-    fig = ply.figure(figsize=(18, 12), facecolor=C["bg"])
-    gs  = gridspec.GridSpec(2, 2, figure=fig, hspace=0.45, wspace=0.35)
-
-    axes = [fig.add_subplot(gs[r, c]) for r in range(2) for c in range(2)]
-    for ax in axes:
-        ax.set_facecolor(C["card"])
-        for sp in ax.spines.values():
-            sp.set_color(C["grid"])
-        ax.tick_params(colors=C["muted"])
-        ax.grid(color=C["grid"], lw=0.4, alpha=0.5)
-
-    axes[0].plot(lit_male.index,   lit_male.values,   color=C["male"],   lw=2)
-    axes[0].plot(lit_female.index, lit_female.values, color=C["female"], lw=2)
-    axes[0].fill_between(lit_male.index, lit_female.values, lit_male.values,
-                         alpha=0.1, color=C["male"])
-    axes[0].set_title("Literacy Rate",   color=C["text"], fontsize=13, fontweight="bold")
-    axes[0].set_ylabel("% adults",       color=C["muted"])
-    axes[0].set_ylim(0, 100)
-    axes[0].set_xlim(1980, 2023)
-    axes[0].legend(["Male","Female"], facecolor=C["card"], labelcolor=C["text"], fontsize=9)
+def draw_south_asia(ax, df):
+    table = south_asia_literacy(df)
+    y = range(len(table))
+    ax.hlines(y, table["female"], table["male"], color=COLORS["context"], lw=2.5, zorder=1)
+    ax.scatter(table["female"], y, color=COLORS["female"], s=55, zorder=3, label="Women",
+               edgecolor="white", linewidth=1.2)
+    ax.scatter(table["male"], y, color=COLORS["male"], s=55, zorder=3, label="Men",
+               edgecolor="white", linewidth=1.2)
+    ax.set_yticks(list(y))
+    ax.set_yticklabels([f"{c} ({int(r.year)})" for c, r in table.iterrows()], fontsize=9)
+    for label in ax.get_yticklabels():
+        if label.get_text().startswith("Nepal"):
+            label.set_fontweight("bold")
+            label.set_color(COLORS["ink"])
+    for i, (_, r) in enumerate(table.iterrows()):
+        ax.text(r["female"] - 1.5, i, f"{r['female']:.0f}", ha="right", va="center", fontsize=8.5,
+                color=COLORS["ink"])
+        ax.text(r["male"] + 1.5, i, f"{r['male']:.0f}", ha="left", va="center", fontsize=8.5,
+                color=COLORS["ink"])
+    ax.set_xlim(30, 100)
+    ax.set_xlabel("Adult literacy, %", color=COLORS["muted"], fontsize=9)
+    ax.legend(loc="lower right", frameon=False, fontsize=9)
+    ax.grid(axis="y", visible=False)
 
 
-    axes[1].plot(enr_prim.index, enr_prim.values, color=C["primary"], lw=2)
-    axes[1].plot(enr_sec.index,  enr_sec.values,  color=C["second"],  lw=2, linestyle="--")
-    axes[1].axhline(100, color=C["muted"], lw=0.8, linestyle=":")
-    axes[1].set_title("School Enrollment",  color=C["text"], fontsize=13, fontweight="bold")
-    axes[1].set_ylabel("Net enrollment %",  color=C["muted"])
-    axes[1].set_ylim(0, 110)
-    axes[1].set_xlim(1980, 2023)
-    axes[1].legend(["Primary","Secondary"], facecolor=C["card"], labelcolor=C["text"], fontsize=9)
-    axes[2].plot(parity.index, parity.values, color=C["parity"], lw=2)
-    axes[2].fill_between(parity.index, parity.values, 1.0,
-                         where=(parity.values < 1.0), alpha=0.2, color=C["female"])
-    axes[2].fill_between(parity.index, parity.values, 1.0,
-                         where=(parity.values >= 1.0), alpha=0.2, color=C["primary"])
-    axes[2].axhline(1.0, color=C["text"], lw=1, linestyle="--")
-    axes[2].set_title("Gender Parity Index", color=C["text"], fontsize=13, fontweight="bold")
-    axes[2].set_ylabel("GPI",                color=C["muted"])
-    axes[2].set_ylim(0.2, 1.2)
-    axes[2].set_xlim(1980, 2023)
+# ── Figures ───────────────────────────────────────────────────────────────────
+
+def titles(s):
+    return {
+        "literacy": (
+            (f"Women's literacy rose from {s['female_first']:.0f}% to {s['female_last']:.0f}%, "
+            f"but they still trail men by {s['gap_last']:.0f} points"),
+            (f"Adult literacy (15+), Nepal, {s['lit_first_year']}-{s['lit_last_year']}. "
+            "Dots are census and survey years; lines join them."),
+        ),
+        "enrollment": (
+            f"Secondary enrolment went from {s['secondary_first']:.0f}% to {s['secondary_last']:.0f}%",
+            ("Gross enrolment counts every pupil, including over-age and repeating ones, so it can pass 100%. "
+            "Net counts only children of official age."),
+        ),
+        "parity": (
+            (f"Girls caught up with boys in school by {s['gpi_parity_year']}, "
+            f"but the index has slipped back to {s['gpi_last']:.2f}"),
+            ("Gender parity index of gross enrolment, primary and secondary combined. "
+            "Above 1 means more girls than boys enrolled, relative to population."),
+        ),
+        "south_asia": (
+            (f"Nepal has {lowest(s['nepal_female_rank_from_bottom'])} women's literacy "
+             f"of the {s['sa_countries']} South Asian countries shown"),
+            "Latest adult literacy (15+) for each country; the year differs by country.",
+        ),
+    }
 
 
-    x = np.arange(len(sa_countries))
-    w = 0.35
-    axes[3].bar(x - w/2, sa_lit_male,   w, color=C["male"],   alpha=0.85, label="Male")
-    axes[3].bar(x + w/2, sa_lit_female, w, color=C["female"], alpha=0.85, label="Female")
-    axes[3].set_title("South Asia Comparison (~2023)", color=C["text"],
-                      fontsize=13, fontweight="bold")
-    axes[3].set_ylabel("Literacy %",  color=C["muted"])
-    axes[3].set_xticks(x)
-    axes[3].set_xticklabels(sa_countries, color=C["text"], fontsize=9, rotation=15)
-    axes[3].set_ylim(0, 110)
-    axes[3].legend(facecolor=C["card"], labelcolor=C["text"], fontsize=9)
+def save_single(draw, key, filename, df, summary, out_dir, size=(10, 5.5)):
+    fig, ax = plt.subplots(figsize=size, facecolor="white")
+    style_axes(ax)
+    draw(ax, df)
+    title, subtitle = titles(summary)[key]
+    fig.text(0.01, 0.99, title, fontsize=13.5, fontweight="bold", color=COLORS["ink"], va="top")
+    fig.text(0.01, 0.925, subtitle, fontsize=9.5, color=COLORS["muted"], va="top", wrap=True)
+    fig.text(0.01, 0.01, SOURCE_NOTE, fontsize=8, color=COLORS["muted"])
+    if key == "south_asia":
+        fig.subplots_adjust(left=0.2, right=0.97, top=0.82, bottom=0.16)
+    else:
+        fig.subplots_adjust(left=0.09, right=0.8, top=0.82, bottom=0.12)
+    path = out_dir / filename
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
 
-    fig.suptitle("Nepal Education & Literacy Dashboard (1980–2023)",
-                 color=C["text"], fontsize=17, fontweight="bold", y=1.01)
 
-    fig.savefig("outputs/dashboard.png", dpi=150, bbox_inches="tight",
-                facecolor=C["bg"])
-    ply.close(fig)
-    print("saved outputs/dashboard.png")
+def save_dashboard(df, summary, out_dir):
+    fig, axes = plt.subplots(2, 2, figsize=(16, 10.5), facecolor="white")
+    panels = [
+        (draw_literacy, "Adult literacy by sex"),
+        (draw_enrollment, "School enrolment"),
+        (draw_gpi, "Gender parity in enrolment"),
+        (draw_south_asia, "Adult literacy across South Asia (latest year)"),
+    ]
+    for ax, (draw, name) in zip(axes.flat, panels):
+        style_axes(ax)
+        draw(ax, df)
+        ax.set_title(name, loc="left", fontsize=11.5, fontweight="bold", color=COLORS["ink"], pad=10)
+    fig.suptitle(
+        f"Nepal education, {summary['lit_first_year']}-{summary['secondary_last_year']}: "
+        f"women's literacy up from {summary['female_first']:.0f}% to {summary['female_last']:.0f}%, "
+        f"secondary enrolment from {summary['secondary_first']:.0f}% to {summary['secondary_last']:.0f}%",
+        x=0.01, ha="left", fontsize=15, fontweight="bold", color=COLORS["ink"],
+    )
+    fig.text(0.01, 0.01, SOURCE_NOTE, fontsize=8.5, color=COLORS["muted"])
+    fig.subplots_adjust(left=0.07, right=0.9, top=0.9, bottom=0.07, hspace=0.32, wspace=0.42)
+    path = out_dir / "dashboard.png"
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
+
+
+def main():
+    df = load_data()
+    s = summarise(df)
+    OUT_DIR.mkdir(exist_ok=True)
+
+    saved = [
+        save_single(draw_literacy, "literacy", "literacy_trends.png", df, s, OUT_DIR),
+        save_single(draw_enrollment, "enrollment", "enrollment_trends.png", df, s, OUT_DIR),
+        save_single(draw_gpi, "parity", "gender_parity.png", df, s, OUT_DIR),
+        save_single(draw_south_asia, "south_asia", "south_asia_comparison.png", df, s, OUT_DIR, size=(9, 5)),
+        save_dashboard(df, s, OUT_DIR),
+    ]
+
+    print("Nepal education trends (World Bank WDI)\n")
+    print(f"Women's literacy:  {s['female_first']:.1f}% ({s['lit_first_year']}) -> "
+          f"{s['female_last']:.1f}% ({s['lit_last_year']})")
+    print(f"Men's literacy:    {s['male_first']:.1f}% -> {s['male_last']:.1f}%")
+    print(f"Literacy gap:      {s['gap_first']:.1f} -> {s['gap_last']:.1f} points "
+          f"(widest {s['gap_max']:.1f} in {s['gap_max_year']})")
+    print(f"Gender parity:     {s['gpi_first']:.2f} ({s['gpi_first_year']}), first >= 1 in "
+          f"{s['gpi_parity_year']}, peak {s['gpi_peak']:.2f} ({s['gpi_peak_year']}), "
+          f"{s['gpi_last']:.2f} ({s['gpi_last_year']})")
+    print(f"Secondary (gross): {s['secondary_first']:.1f}% ({s['secondary_first_year']}) -> "
+          f"{s['secondary_last']:.1f}% ({s['secondary_last_year']})")
+    print()
+    print(south_asia_literacy(df)[["year", "female", "male", "gap"]].round(1).to_string())
+    print()
+    for path in saved:
+        print(f"saved {path.relative_to(ROOT)}")
+
+
 if __name__ == "__main__":
-    print("\nNepal Education Trends — generating charts...\n")
-    plot_literacy()
-    plot_enrollment()
-    plot_parity()
-    plot_south_asia()
-    plot_dashboard()
-    print("\nDone! All charts saved to outputs/")
+    main()

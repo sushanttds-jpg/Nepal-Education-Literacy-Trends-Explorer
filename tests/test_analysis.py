@@ -1,0 +1,91 @@
+"""Tests for the data file and the analysis functions."""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import education_trends_analysis as eta
+
+INDICATORS = {eta.LIT_MALE, eta.LIT_FEMALE, eta.PRIMARY_GROSS, eta.PRIMARY_NET,
+              eta.SECONDARY_GROSS, eta.GPI}
+
+
+class TestDataFile(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.df = eta.load_data()
+
+    def test_columns(self):
+        self.assertEqual(list(self.df.columns), ["country_code", "country", "indicator", "year", "value"])
+
+    def test_all_indicators_present_for_nepal(self):
+        nepal = self.df[self.df["country_code"] == "NPL"]
+        self.assertEqual(set(nepal["indicator"]), INDICATORS)
+
+    def test_no_duplicates_or_missing(self):
+        self.assertFalse(self.df.isna().any().any())
+        self.assertFalse(self.df.duplicated(["country_code", "indicator", "year"]).any())
+
+    def test_value_ranges(self):
+        pct = self.df[self.df["indicator"].isin({eta.LIT_MALE, eta.LIT_FEMALE, eta.PRIMARY_NET})]
+        self.assertTrue(pct["value"].between(0, 100).all())
+        gross = self.df[self.df["indicator"].isin({eta.PRIMARY_GROSS, eta.SECONDARY_GROSS})]
+        self.assertTrue(gross["value"].between(0, 200).all())  # gross enrolment can pass 100
+        gpi = self.df[self.df["indicator"] == eta.GPI]
+        self.assertTrue(gpi["value"].between(0, 2).all())
+
+    def test_starts_from_first_year(self):
+        self.assertGreaterEqual(self.df["year"].min(), eta.FIRST_YEAR)
+
+
+class TestFunctions(unittest.TestCase):
+    def setUp(self):
+        self.df = pd.DataFrame({
+            "country_code": ["NPL", "NPL", "NPL", "IND", "IND"],
+            "country": ["Nepal", "Nepal", "Nepal", "India", "India"],
+            "indicator": [eta.LIT_FEMALE] * 5,
+            "year": [2011, 1991, 2001, 2001, 2011],
+            "value": [48.8, 17.4, 34.9, 47.8, 59.3],
+        })
+
+    def test_series_is_sorted_by_year(self):
+        s = eta.series(self.df, eta.LIT_FEMALE)
+        self.assertEqual(list(s.index), [1991, 2001, 2011])
+        self.assertEqual(s.iloc[-1], 48.8)
+
+    def test_latest_by_country_takes_most_recent_year(self):
+        latest = eta.latest_by_country(self.df, eta.LIT_FEMALE)
+        self.assertEqual(latest.loc["Nepal", "year"], 2011)
+        self.assertEqual(latest.loc["India", "value"], 59.3)
+
+    def test_lowest_wording(self):
+        self.assertEqual(eta.lowest(1), "the lowest")
+        self.assertEqual(eta.lowest(3), "the third-lowest")
+
+
+class TestSummary(unittest.TestCase):
+    def test_summary_matches_the_data(self):
+        df = eta.load_data()
+        s = eta.summarise(df)
+        female = eta.series(df, eta.LIT_FEMALE)
+        self.assertAlmostEqual(s["female_last"], female.iloc[-1])
+        self.assertLess(s["female_first"], s["female_last"])
+        self.assertAlmostEqual(s["gap_last"], s["male_last"] - s["female_last"])
+        self.assertGreaterEqual(s["gpi_peak"], 1.0)
+        self.assertLessEqual(s["gpi_parity_year"], s["gpi_peak_year"])
+
+    def test_charts_are_written(self):
+        df = eta.load_data()
+        s = eta.summarise(df)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = eta.save_single(eta.draw_literacy, "literacy", "x.png", df, s, Path(tmp))
+            self.assertGreater(path.stat().st_size, 10_000)
+
+
+if __name__ == "__main__":
+    unittest.main()

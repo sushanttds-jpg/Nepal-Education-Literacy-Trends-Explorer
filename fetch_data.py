@@ -28,12 +28,8 @@ INDICATORS = {
 OUT = Path(__file__).resolve().parent / "data" / "nepal_education_wb.csv"
 
 
-def fetch(indicator):
-    url = API.format(countries=";".join(COUNTRIES), indicator=indicator)
-    with urllib.request.urlopen(url, timeout=60) as response:
-        meta, rows = json.load(response)
-    if meta["pages"] > 1:
-        raise RuntimeError(f"{indicator}: more than one page of results, raise per_page")
+def parse_rows(indicator, rows):
+    """Turn the API's rows into flat records, skipping years with no value."""
     return [
         {
             "country_code": r["countryiso3code"],
@@ -45,6 +41,15 @@ def fetch(indicator):
         for r in rows
         if r["value"] is not None
     ]
+
+
+def fetch(indicator):
+    url = API.format(countries=";".join(COUNTRIES), indicator=indicator)
+    with urllib.request.urlopen(url, timeout=60) as response:
+        meta, rows = json.load(response)
+    if meta["pages"] > 1:
+        raise RuntimeError(f"{indicator}: more than one page of results, raise per_page")
+    return parse_rows(indicator, rows)
 
 
 def main():

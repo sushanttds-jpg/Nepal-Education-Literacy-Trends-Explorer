@@ -133,6 +133,20 @@ def summarise(df):
     }
 
 
+def save_tables(df, out_dir):
+    """Write the numbers behind the charts as CSV files."""
+    out_dir.mkdir(exist_ok=True)
+    tables = {
+        "literacy_gap.csv": literacy_gap(df).rename("gap_points").rename_axis("year"),
+        "south_asia_literacy.csv": south_asia_literacy(df),
+        "female_literacy_by_decade.csv": change_by_decade(series(df, LIT_FEMALE)),
+        "gender_parity_by_decade.csv": change_by_decade(series(df, GPI)),
+    }
+    for name, table in tables.items():
+        table.round(2).to_csv(out_dir / name)
+    return sorted(tables)
+
+
 # ── Chart helpers ─────────────────────────────────────────────────────────────
 
 def style_axes(ax):
@@ -342,7 +356,10 @@ def main():
         save_dashboard(df, s, OUT_DIR),
     ]
 
-    print("Nepal education trends (World Bank WDI)\n")
+    for name in save_tables(df, OUT_DIR / "tables"):
+        print(f"saved outputs/tables/{name}")
+
+    print("\nNepal education trends (World Bank WDI)\n")
     print(f"Women's literacy:  {s['female_first']:.1f}% ({s['lit_first_year']}) -> "
           f"{s['female_last']:.1f}% ({s['lit_last_year']})")
     print(f"Men's literacy:    {s['male_first']:.1f}% -> {s['male_last']:.1f}%")

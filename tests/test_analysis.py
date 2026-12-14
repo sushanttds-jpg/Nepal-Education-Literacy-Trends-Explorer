@@ -99,6 +99,17 @@ class TestChangeByDecade(unittest.TestCase):
         self.assertTrue((out["change"].dropna() > 0).all())
 
 
+class TestSaveTables(unittest.TestCase):
+    def test_writes_four_readable_csv_files(self):
+        df = eta.load_data()
+        with tempfile.TemporaryDirectory() as tmp:
+            names = eta.save_tables(df, Path(tmp) / "tables")
+            self.assertEqual(len(names), 4)
+            gap = pd.read_csv(Path(tmp) / "tables" / "literacy_gap.csv")
+            self.assertEqual(list(gap.columns), ["year", "gap_points"])
+            self.assertEqual(len(gap), len(eta.literacy_gap(df)))
+
+
 class TestSummary(unittest.TestCase):
     def test_summary_matches_the_data(self):
         df = eta.load_data()

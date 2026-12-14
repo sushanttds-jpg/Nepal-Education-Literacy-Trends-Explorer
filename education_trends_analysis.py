@@ -61,6 +61,12 @@ def series(df, indicator, country="NPL"):
     return rows.set_index("year")["value"].sort_index()
 
 
+def literacy_gap(df, country="NPL"):
+    """Male minus female adult literacy, in percentage points, for each year both were measured."""
+    gap = series(df, LIT_MALE, country) - series(df, LIT_FEMALE, country)
+    return gap.dropna()
+
+
 def latest_by_country(df, indicator):
     """Most recent value per country, with the year it is from."""
     rows = df[df["indicator"] == indicator].sort_values("year")

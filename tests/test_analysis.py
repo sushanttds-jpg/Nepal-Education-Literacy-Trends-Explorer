@@ -68,6 +68,23 @@ class TestFunctions(unittest.TestCase):
         self.assertEqual(eta.lowest(3), "the third-lowest")
 
 
+class TestLiteracyGap(unittest.TestCase):
+    def setUp(self):
+        rows = [("NPL", "Nepal", eta.LIT_MALE, 1991, 49.0), ("NPL", "Nepal", eta.LIT_FEMALE, 1991, 17.0),
+                ("NPL", "Nepal", eta.LIT_MALE, 2001, 62.0), ("NPL", "Nepal", eta.LIT_FEMALE, 2001, 35.0),
+                ("NPL", "Nepal", eta.LIT_MALE, 2011, 71.0)]   # no female value for 2011
+        self.df = pd.DataFrame(rows, columns=["country_code", "country", "indicator", "year", "value"])
+
+    def test_gap_in_points(self):
+        self.assertEqual(eta.literacy_gap(self.df).to_dict(), {1991: 32.0, 2001: 27.0})
+
+    def test_years_with_only_one_sex_are_dropped(self):
+        self.assertNotIn(2011, eta.literacy_gap(self.df).index)
+
+    def test_real_data_gap_is_positive(self):
+        self.assertTrue((eta.literacy_gap(eta.load_data()) > 0).all())
+
+
 class TestSummary(unittest.TestCase):
     def test_summary_matches_the_data(self):
         df = eta.load_data()

@@ -103,6 +103,13 @@ class TestSummary(unittest.TestCase):
             path = eta.save_single(eta.draw_literacy, "literacy", "x.png", df, s, Path(tmp))
             self.assertGreater(path.stat().st_size, 10_000)
 
+    def test_gap_chart_is_written(self):
+        df = eta.load_data()
+        s = eta.summarise(df)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = eta.save_single(eta.draw_gap, "gap", "gap.png", df, s, Path(tmp))
+            self.assertGreater(path.stat().st_size, 10_000)
+
 
 if __name__ == "__main__":
     unittest.main()

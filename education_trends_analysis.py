@@ -198,6 +198,19 @@ def draw_gpi(ax, df):
     ax.set_ylabel("Girls enrolled per boy (GPI)", color=COLORS["muted"], fontsize=9)
 
 
+def draw_gap(ax, df):
+    gap = literacy_gap(df)
+    ax.plot(gap.index, gap.values, color=COLORS["ink"], lw=2, marker="o", markersize=4.5,
+            markeredgecolor="white", markeredgewidth=1)
+    peak_year = int(gap.idxmax())
+    ax.annotate(f"widest: {gap.max():.0f} pts ({peak_year})", xy=(peak_year, gap.max()), xytext=(0, 10),
+                textcoords="offset points", ha="center", fontsize=8.5, color=COLORS["ink"])
+    end_label(ax, gap, f"{gap.iloc[-1]:.0f} pts", COLORS["ink"])
+    ax.set_ylim(0, 40)
+    ax.set_xlim(FIRST_YEAR, 2026)
+    ax.set_ylabel("Men's literacy minus women's, points", color=COLORS["muted"], fontsize=9)
+
+
 def draw_south_asia(ax, df):
     table = south_asia_literacy(df)
     y = range(len(table))
@@ -243,6 +256,12 @@ def titles(s):
             f"but the index has slipped back to {s['gpi_last']:.2f}"),
             ("Gender parity index of gross enrolment, primary and secondary combined. "
             "Above 1 means more girls than boys enrolled, relative to population."),
+        ),
+        "gap": (
+            (f"The literacy gap between men and women peaked at {s['gap_max']:.0f} points in "
+             f"{s['gap_max_year']} and is still {s['gap_last']:.0f}"),
+            (f"Adult literacy (15+), men minus women, {s['lit_first_year']}-{s['lit_last_year']}. "
+             "Women's literacy has risen faster than men's since the gap peaked."),
         ),
         "south_asia": (
             (f"Nepal has {lowest(s['nepal_female_rank_from_bottom'])} women's literacy "
@@ -305,6 +324,7 @@ def main():
         save_single(draw_literacy, "literacy", "literacy_trends.png", df, s, OUT_DIR),
         save_single(draw_enrollment, "enrollment", "enrollment_trends.png", df, s, OUT_DIR),
         save_single(draw_gpi, "parity", "gender_parity.png", df, s, OUT_DIR),
+        save_single(draw_gap, "gap", "literacy_gap.png", df, s, OUT_DIR),
         save_single(draw_south_asia, "south_asia", "south_asia_comparison.png", df, s, OUT_DIR, size=(9, 5)),
         save_dashboard(df, s, OUT_DIR),
     ]

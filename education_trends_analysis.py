@@ -67,6 +67,18 @@ def literacy_gap(df, country="NPL"):
     return gap.dropna()
 
 
+def change_by_decade(values):
+    """Average value in each decade, and the change from the previous decade.
+
+    `values` is a Series indexed by year. Decades with no data are left out, so with
+    sparse series like literacy the change can span more than ten years of real time.
+    """
+    decades = (values.index // 10 * 10).rename("decade")
+    out = values.groupby(decades).mean().to_frame("average")
+    out["change"] = out["average"].diff()
+    return out
+
+
 def latest_by_country(df, indicator):
     """Most recent value per country, with the year it is from."""
     rows = df[df["indicator"] == indicator].sort_values("year")

@@ -85,6 +85,20 @@ class TestLiteracyGap(unittest.TestCase):
         self.assertTrue((eta.literacy_gap(eta.load_data()) > 0).all())
 
 
+class TestChangeByDecade(unittest.TestCase):
+    def test_averages_and_changes(self):
+        values = pd.Series([10.0, 20.0, 40.0, 50.0, 90.0], index=[1981, 1989, 1991, 1999, 2005])
+        out = eta.change_by_decade(values)
+        self.assertEqual(out["average"].to_dict(), {1980: 15.0, 1990: 45.0, 2000: 90.0})
+        self.assertTrue(pd.isna(out.loc[1980, "change"]))
+        self.assertEqual(out.loc[1990, "change"], 30.0)
+        self.assertEqual(out.loc[2000, "change"], 45.0)
+
+    def test_real_female_literacy_rises_every_decade(self):
+        out = eta.change_by_decade(eta.series(eta.load_data(), eta.LIT_FEMALE))
+        self.assertTrue((out["change"].dropna() > 0).all())
+
+
 class TestSummary(unittest.TestCase):
     def test_summary_matches_the_data(self):
         df = eta.load_data()

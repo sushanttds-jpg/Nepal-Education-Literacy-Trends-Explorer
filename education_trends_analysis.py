@@ -127,9 +127,17 @@ def style_axes(ax):
     ax.set_axisbelow(True)
 
 
-def end_label(ax, s, text, color, dy=0.0):
-    ax.annotate(text, xy=(s.index[-1], s.iloc[-1]), xytext=(6, dy), textcoords="offset points",
-                va="center", fontsize=9, color=COLORS["ink"], fontweight="bold")
+LABEL_X = 2026.5  # every end label starts at the same x, so they line up
+
+
+def end_label(ax, s, text, color, label_y=None):
+    """Mark the last point and put its label at LABEL_X, joined by a thin line."""
+    y = s.iloc[-1] if label_y is None else label_y
+    ax.annotate(text, xy=(s.index[-1], s.iloc[-1]), xytext=(LABEL_X, y), textcoords="data",
+                va="center", ha="left", fontsize=9, color=COLORS["ink"], fontweight="bold",
+                annotation_clip=False,
+                arrowprops={"arrowstyle": "-", "color": COLORS["context"], "lw": 0.8,
+                            "shrinkA": 2, "shrinkB": 4})
     ax.plot(s.index[-1], s.iloc[-1], "o", color=color, markersize=6,
             markeredgecolor="white", markeredgewidth=1.5, zorder=4)
 
@@ -160,11 +168,11 @@ def draw_enrollment(ax, df):
         (series(df, SECONDARY_GROSS), COLORS["secondary"], "-", "Secondary (gross)"),
     ]
     ax.axhline(100, color=COLORS["context"], lw=1, ls=":")
-    offsets = {"Primary (gross)": 0, "Primary (net)": 10, "Secondary (gross)": -4}
+    label_ys = {"Primary (gross)": None, "Primary (net)": 104, "Secondary (gross)": 82}
     for s, color, ls, label in lines:
         marker = "o" if ls == "--" else None  # net enrolment has gaps, so show the observed years
         ax.plot(s.index, s.values, color=color, lw=2, ls=ls, marker=marker, markersize=3.5)
-        end_label(ax, s, f"{label} {s.iloc[-1]:.0f}%", color, dy=offsets[label])
+        end_label(ax, s, f"{label} {s.iloc[-1]:.0f}%", color, label_y=label_ys[label])
     ax.set_ylim(0, 160)
     ax.set_xlim(FIRST_YEAR, 2026)
     ax.set_ylabel("Enrolment, % of official school-age population", color=COLORS["muted"], fontsize=9)

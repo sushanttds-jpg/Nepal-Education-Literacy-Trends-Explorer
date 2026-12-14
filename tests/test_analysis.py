@@ -110,6 +110,11 @@ class TestSummary(unittest.TestCase):
         self.assertGreaterEqual(s["gpi_peak"], 1.0)
         self.assertLessEqual(s["gpi_parity_year"], s["gpi_peak_year"])
 
+    def test_parity_drop_from_peak(self):
+        s = eta.summarise(eta.load_data())
+        self.assertAlmostEqual(s["gpi_drop_from_peak"], s["gpi_peak"] - s["gpi_last"])
+        self.assertGreater(s["gpi_drop_from_peak"], 0.05)  # parity has slipped, as the README says
+
     def test_charts_are_written(self):
         df = eta.load_data()
         s = eta.summarise(df)

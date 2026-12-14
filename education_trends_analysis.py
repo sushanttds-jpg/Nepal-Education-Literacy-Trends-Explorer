@@ -120,6 +120,7 @@ def summarise(df):
         "gpi_parity_year": first_parity_year,
         "gpi_peak": gpi.max(),
         "gpi_peak_year": int(gpi.idxmax()),
+        "gpi_drop_from_peak": gpi.max() - gpi.iloc[-1],
         "gpi_last": gpi.iloc[-1],
         "gpi_last_year": int(gpi.index.max()),
         "secondary_first": secondary.iloc[0],
@@ -350,6 +351,8 @@ def main():
     print(f"Gender parity:     {s['gpi_first']:.2f} ({s['gpi_first_year']}), first >= 1 in "
           f"{s['gpi_parity_year']}, peak {s['gpi_peak']:.2f} ({s['gpi_peak_year']}), "
           f"{s['gpi_last']:.2f} ({s['gpi_last_year']})")
+    print(f"                   fell {s['gpi_drop_from_peak']:.2f} from the peak "
+          f"({s['gpi_last_year'] - s['gpi_peak_year']} years)")
     print(f"Secondary (gross): {s['secondary_first']:.1f}% ({s['secondary_first_year']}) -> "
           f"{s['secondary_last']:.1f}% ({s['secondary_last_year']})")
     print()

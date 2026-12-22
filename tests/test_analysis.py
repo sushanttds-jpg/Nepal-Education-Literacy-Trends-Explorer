@@ -141,5 +141,14 @@ class TestSummary(unittest.TestCase):
             self.assertGreater(path.stat().st_size, 10_000)
 
 
+class TestOver100Since(unittest.TestCase):
+    def test_a_later_dip_restarts_the_count(self):
+        values = pd.Series([90, 110, 95, 105, 120], index=[2000, 2001, 2002, 2003, 2004])
+        self.assertEqual(eta.over_100_since(values), 2003)
+
+    def test_none_when_the_latest_value_is_below(self):
+        self.assertIsNone(eta.over_100_since(pd.Series([110, 90], index=[2000, 2001])))
+
+
 if __name__ == "__main__":
     unittest.main()

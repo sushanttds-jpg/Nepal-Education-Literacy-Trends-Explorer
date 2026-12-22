@@ -1,7 +1,7 @@
 """Nepal education and literacy trends, 1981-2024, from World Bank indicators.
 
 Reads data/nepal_education_wb.csv (made by fetch_data.py), prints the key
-numbers and saves five charts to outputs/.
+numbers and saves six images to outputs/.
 
     python education_trends_analysis.py
 """
@@ -42,10 +42,12 @@ COLORS = {
 ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth"}
 
 
+SOURCE_NOTE = "Source: World Bank, World Development Indicators (UNESCO Institute for Statistics data)"
+
+
+
 def lowest(rank):
     return "the lowest" if rank == 1 else f"the {ORDINALS[rank]}-lowest"
-
-SOURCE_NOTE = "Source: World Bank, World Development Indicators (UNESCO Institute for Statistics data)"
 
 
 # ── Data ──────────────────────────────────────────────────────────────────────
@@ -93,6 +95,13 @@ def south_asia_literacy(df):
     return table.sort_values("female")
 
 
+def over_100_since(values):
+    """First year from which every later value is above 100 (None if the last one is not)."""
+    below = values[values <= 100]
+    later = values if below.empty else values[values.index > below.index.max()]
+    return int(later.index.min()) if len(later) else None
+
+
 def summarise(df):
     """The headline numbers, all computed from the data."""
     male, female = series(df, LIT_MALE), series(df, LIT_FEMALE)
@@ -100,6 +109,7 @@ def summarise(df):
     gpi = series(df, GPI)
     secondary = series(df, SECONDARY_GROSS)
     primary = series(df, PRIMARY_GROSS)
+    net_2010s = series(df, PRIMARY_NET).loc[2010:2019]
     first_parity_year = int(gpi[gpi >= 1].index.min())
     sa = south_asia_literacy(df)
     nepal_rank_from_bottom = list(sa.index).index("Nepal") + 1
@@ -127,7 +137,11 @@ def summarise(df):
         "secondary_first_year": int(secondary.index.min()),
         "secondary_last": secondary.iloc[-1],
         "secondary_last_year": int(secondary.index.max()),
-        "primary_over_100_since": int(primary[primary > 100].index.min()),
+        "primary_over_100_since": over_100_since(primary),
+        "primary_peak": primary.max(),
+        "primary_peak_year": int(primary.idxmax()),
+        "net_2010s_min": net_2010s.min(),
+        "net_2010s_max": net_2010s.max(),
         "sa_countries": len(sa),
         "nepal_female_rank_from_bottom": nepal_rank_from_bottom,
     }
@@ -372,6 +386,9 @@ def main():
           f"({s['gpi_last_year'] - s['gpi_peak_year']} years)")
     print(f"Secondary (gross): {s['secondary_first']:.1f}% ({s['secondary_first_year']}) -> "
           f"{s['secondary_last']:.1f}% ({s['secondary_last_year']})")
+    print(f"Primary (gross):   above 100% since {s['primary_over_100_since']}, "
+          f"peak {s['primary_peak']:.0f}% ({s['primary_peak_year']})")
+    print(f"Primary (net):     {s['net_2010s_min']:.0f}-{s['net_2010s_max']:.0f}% in the 2010s")
     print()
     print(south_asia_literacy(df)[["year", "female", "male", "gap"]].round(1).to_string())
     print()

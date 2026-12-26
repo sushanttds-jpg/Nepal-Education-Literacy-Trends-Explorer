@@ -69,6 +69,18 @@ def literacy_gap(df, country="NPL"):
     return gap.dropna()
 
 
+def points_per_year(values, since):
+    """Average yearly change from `since` to the last value.
+
+    Divides by the real number of years, so it works when surveys are unevenly spaced.
+    """
+    values = values.loc[since:]
+    years = values.index[-1] - values.index[0]
+    if years == 0:
+        raise ValueError(f"Need at least two years of data from {since}")
+    return (values.iloc[-1] - values.iloc[0]) / years
+
+
 def change_by_decade(values):
     """Average value in each decade, and the change from the previous decade.
 
@@ -125,6 +137,8 @@ def summarise(df):
         "gap_last": gap.iloc[-1],
         "gap_max": gap.max(),
         "gap_max_year": int(gap.idxmax()),
+        "female_pace": points_per_year(female, int(gap.idxmax())),
+        "male_pace": points_per_year(male, int(gap.idxmax())),
         "gpi_first": gpi.iloc[0],
         "gpi_first_year": int(gpi.index.min()),
         "gpi_parity_year": first_parity_year,
@@ -379,6 +393,8 @@ def main():
     print(f"Men's literacy:    {s['male_first']:.1f}% -> {s['male_last']:.1f}%")
     print(f"Literacy gap:      {s['gap_first']:.1f} -> {s['gap_last']:.1f} points "
           f"(widest {s['gap_max']:.1f} in {s['gap_max_year']})")
+    print(f"Speed since {s['gap_max_year']}:  women +{s['female_pace']:.2f}, "
+          f"men +{s['male_pace']:.2f} points a year")
     print(f"Gender parity:     {s['gpi_first']:.2f} ({s['gpi_first_year']}), first >= 1 in "
           f"{s['gpi_parity_year']}, peak {s['gpi_peak']:.2f} ({s['gpi_peak_year']}), "
           f"{s['gpi_last']:.2f} ({s['gpi_last_year']})")

@@ -68,6 +68,16 @@ class TestFunctions(unittest.TestCase):
         self.assertEqual(eta.lowest(3), "the third-lowest")
 
 
+class TestPointsPerYear(unittest.TestCase):
+    def test_uses_real_years_not_the_number_of_surveys(self):
+        values = pd.Series([10.0, 20.0, 25.0, 40.0], index=[1981, 1991, 1996, 2011])
+        self.assertEqual(eta.points_per_year(values, 1991), 1.0)  # 20 points in 20 years
+
+    def test_one_year_of_data_is_a_clear_error(self):
+        with self.assertRaises(ValueError):
+            eta.points_per_year(pd.Series([10.0, 20.0], index=[1981, 1991]), 1991)
+
+
 class TestLiteracyGap(unittest.TestCase):
     def setUp(self):
         rows = [("NPL", "Nepal", eta.LIT_MALE, 1991, 49.0), ("NPL", "Nepal", eta.LIT_FEMALE, 1991, 17.0),
